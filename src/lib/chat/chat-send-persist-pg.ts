@@ -110,7 +110,8 @@ export async function pgMarkFirstHumanReplyIfUnset(
 export async function pgSelectChatMessagesForInboxApi(
   pool: Pool,
   schema: string,
-  conversationId: string
+  conversationId: string,
+  opts?: { limit?: number; before?: string | null }
 ): Promise<
   Array<{
     id: string;
@@ -122,14 +123,21 @@ export async function pgSelectChatMessagesForInboxApi(
   }>
 > {
   const qt = quoteSchemaTable(schema, "chat_messages");
+  const limit = Math.min(Math.max(Math.floor(opts?.limit ?? 500), 1), 1000);
+  const before = opts?.before?.trim() || null;
   const q = `
-    SELECT id::text AS id, from_me, message_type::text AS message_type, content,
-           raw_payload, created_at
-    FROM ${qt}
-    WHERE conversation_id = $1::uuid
+    SELECT * FROM (
+      SELECT id::text AS id, from_me, message_type::text AS message_type, content,
+             raw_payload, created_at
+      FROM ${qt}
+      WHERE conversation_id = $1::uuid
+        AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz)
+      ORDER BY created_at DESC
+      LIMIT $3
+    ) t
     ORDER BY created_at ASC
   `;
-  const r = await pool.query(q, [conversationId.trim()]);
+  const r = await pool.query(q, [conversationId.trim(), before, limit]);
   return (r.rows ?? []).map((row: Record<string, unknown>) => ({
     id: String(row.id ?? ""),
     from_me: Boolean(row.from_me),

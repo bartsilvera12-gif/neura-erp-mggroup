@@ -73,6 +73,8 @@ import {
   ymdEnParaguay,
 } from "@/lib/chat/chat-filtro-fecha";
 
+const MESSAGES_PAGE_SIZE = 500;
+
 type ChatMessage = {
   id: string;
   from_me: boolean;
@@ -527,6 +529,10 @@ export function ConversacionesClient({
   const [input, setInput] = useState("");
   const [loadingList, setLoadingList] = useState(true);
   const [loadingMsg, setLoadingMsg] = useState(false);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const messagesRef = useRef<ChatMessage[]>([]);
+  messagesRef.current = messages;
   const [sending, setSending] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   /** Grabación de nota de voz (MediaRecorder) antes de subir a /api/chat/send-media. */
@@ -823,18 +829,29 @@ export function ConversacionesClient({
         }
         return;
       }
-      const mapped = json.data.map(mapRowToMessage);
-      messagesSessionCacheRef.current.set(conversationId, mapped);
+      const latest = json.data.map(mapRowToMessage);
+      let mapped = latest;
 
       if (silent) {
         if (selectedIdRef.current !== conversationId) return;
-        setMessages(mapped);
+        // Conservar los mensajes anteriores ya cargados con "Cargar mensajes anteriores".
+        setMessages((prev) => {
+          const firstTs = latest.length ? Date.parse(latest[0].created_at) : NaN;
+          const older = Number.isNaN(firstTs)
+            ? []
+            : prev.filter((m) => Date.parse(m.created_at) < firstTs);
+          mapped = older.length ? [...older, ...latest] : latest;
+          messagesSessionCacheRef.current.set(conversationId, mapped);
+          return mapped;
+        });
         return;
       }
 
+      messagesSessionCacheRef.current.set(conversationId, mapped);
       if (ticket !== messagesLoadGenRef.current || selectedIdRef.current !== conversationId) {
         return;
       }
+      setHasOlderMessages(latest.length >= MESSAGES_PAGE_SIZE);
       setMessages(mapped);
     } catch (e) {
       if (silent) return;
@@ -851,6 +868,45 @@ export function ConversacionesClient({
       }
     }
   }, []);
+
+  const loadOlderMessages = useCallback(async () => {
+    const conversationId = selectedIdRef.current;
+    if (!conversationId || loadingOlder) return;
+    const oldest = messagesRef.current[0];
+    if (!oldest) return;
+    setLoadingOlder(true);
+    try {
+      const qs = new URLSearchParams({
+        conversation_id: conversationId,
+        before: oldest.created_at,
+        limit: String(MESSAGES_PAGE_SIZE),
+      });
+      const res = await fetchWithSupabaseSession(`/api/chat/messages?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      const json = (await res.json()) as { success?: boolean; data?: Record<string, unknown>[] };
+      if (!res.ok || !json.success || !Array.isArray(json.data)) return;
+      if (selectedIdRef.current !== conversationId) return;
+      const older = json.data.map(mapRowToMessage);
+      setHasOlderMessages(older.length >= MESSAGES_PAGE_SIZE);
+      const el = messagesScrollRef.current;
+      const prevHeight = el?.scrollHeight ?? 0;
+      setMessages((prev) => {
+        const ids = new Set(prev.map((m) => m.id));
+        const next = [...older.filter((m) => !ids.has(m.id)), ...prev];
+        messagesSessionCacheRef.current.set(conversationId, next);
+        return next;
+      });
+      requestAnimationFrame(() => {
+        const e2 = messagesScrollRef.current;
+        if (e2) e2.scrollTop += e2.scrollHeight - prevHeight;
+      });
+    } catch {
+      /* se puede reintentar con el botón */
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [loadingOlder]);
 
   const loadMessagesRef = useRef(loadMessages);
   loadMessagesRef.current = loadMessages;
@@ -3284,7 +3340,20 @@ export function ConversacionesClient({
                       : "No hay mensajes para esta conversación."}
                   </div>
                 ) : (
-                  messages.map((m, idx) => {
+                  <>
+                  {hasOlderMessages ? (
+                    <div className="text-center py-2">
+                      <button
+                        type="button"
+                        onClick={() => void loadOlderMessages()}
+                        disabled={loadingOlder}
+                        className="text-xs font-medium text-[#2f8a8e] hover:underline disabled:opacity-60"
+                      >
+                        {loadingOlder ? "Cargando…" : "Cargar mensajes anteriores"}
+                      </button>
+                    </div>
+                  ) : null}
+                  {messages.map((m, idx) => {
                     const attachUrl = resolveAttachmentUrl(m);
                     const metaDocName = getMetaInboundDocumentFilename(m.raw_payload);
                     const erpName = getErpAttachmentFilename(m.raw_payload);
@@ -3481,7 +3550,8 @@ export function ConversacionesClient({
                         </div>
                       </div>
                     );
-                  })
+                  })}
+                  </>
                 )}
               </div>
 

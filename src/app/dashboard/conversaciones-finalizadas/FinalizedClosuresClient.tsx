@@ -106,6 +106,32 @@ export default function FinalizedClosuresClient({ filterOptions }: { filterOptio
   const [messages, setMessages] = useState<ChatMessageRow[]>([]);
   const [msgLoading, setMsgLoading] = useState(false);
   const [msgError, setMsgError] = useState<string | null>(null);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+
+  const loadOlder = async () => {
+    const first = messages[0];
+    if (!detail || !first || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const res = await fetchWithSupabaseSession(
+        `/api/chat/messages?conversation_id=${encodeURIComponent(detail.conversation_id)}&before=${encodeURIComponent(first.created_at)}&limit=500`,
+        { cache: "no-store" }
+      );
+      const json = (await res.json()) as { success?: boolean; data?: ChatMessageRow[] };
+      if (!res.ok || !json.success || !Array.isArray(json.data)) return;
+      const older = json.data;
+      setHasOlder(older.length >= 500);
+      setMessages((prev) => {
+        const ids = new Set(prev.map((m) => m.id));
+        return [...older.filter((m) => !ids.has(m.id)), ...prev];
+      });
+    } catch {
+      /* se puede reintentar */
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   const filtersPayload = useMemo((): FinalizedClosuresFilters => {
     const f: FinalizedClosuresFilters = {};
@@ -208,7 +234,9 @@ export default function FinalizedClosuresClient({ filterOptions }: { filterOptio
           setMsgError(json.error ?? "No se pudieron cargar los mensajes");
           return;
         }
-        setMessages(Array.isArray(json.data) ? json.data : []);
+        const rows = Array.isArray(json.data) ? json.data : [];
+        setMessages(rows);
+        setHasOlder(rows.length >= 500);
       } catch {
         if (!cancelled) setMsgError("Error de red al cargar mensajes");
       } finally {
@@ -603,6 +631,18 @@ export default function FinalizedClosuresClient({ filterOptions }: { filterOptio
                   <p className="text-slate-500 text-sm">No hay mensajes en esta conversación.</p>
                 ) : (
                   <ul className="space-y-2 max-h-[min(50vh,420px)] overflow-y-auto rounded-xl border border-slate-100 bg-slate-50/50 p-3">
+                    {hasOlder ? (
+                      <li className="text-center">
+                        <button
+                          type="button"
+                          onClick={() => void loadOlder()}
+                          disabled={loadingOlder}
+                          className="text-xs font-medium text-[#2f8a8e] hover:underline disabled:opacity-60"
+                        >
+                          {loadingOlder ? "Cargando…" : "Cargar mensajes anteriores"}
+                        </button>
+                      </li>
+                    ) : null}
                     {messages.map((m) => (
                       <li
                         key={m.id}

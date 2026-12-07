@@ -24,6 +24,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(errorResponse("conversation_id requerido"), { status: 400 });
     }
 
+    // Siempre los más recientes (por defecto 500); "before" trae los anteriores a esa fecha.
+    const limitRaw = Number(request.nextUrl.searchParams.get("limit"));
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(Math.floor(limitRaw), 1000) : 500;
+    const beforeRaw = request.nextUrl.searchParams.get("before")?.trim() ?? "";
+    const before = beforeRaw && !Number.isNaN(Date.parse(beforeRaw)) ? beforeRaw : null;
+
     const { supabase, auth } = ctx;
     const usuarioId = (auth.usuarioCatalogId ?? "").trim();
 
@@ -55,7 +61,7 @@ export async function GET(request: NextRequest) {
         }
       }
 
-      const rows = await pgSelectChatMessagesForInboxApi(pool, dataSchema, conversationId);
+      const rows = await pgSelectChatMessagesForInboxApi(pool, dataSchema, conversationId, { limit, before });
       return NextResponse.json(successResponse(rows));
     }
 
@@ -95,12 +101,14 @@ export async function GET(request: NextRequest) {
       .from("chat_messages")
       .select("id, from_me, message_type, content, raw_payload, created_at")
       .eq("conversation_id", conversationId)
-      .order("created_at", { ascending: true });
+      .lt("created_at", before ?? "9999-12-31T23:59:59Z")
+      .order("created_at", { ascending: false })
+      .limit(limit);
 
     if (error) {
       return NextResponse.json(errorResponse(error.message), { status: 400 });
     }
-    return NextResponse.json(successResponse(data ?? []));
+    return NextResponse.json(successResponse((data ?? []).slice().reverse()));
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Error";
     return NextResponse.json(errorResponse(msg), { status: 500 });
