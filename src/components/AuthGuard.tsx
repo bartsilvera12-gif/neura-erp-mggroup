@@ -14,7 +14,7 @@ import ZentraLoader from "@/components/ZentraLoader";
 import ServicioSuspendido from "@/components/ServicioSuspendido";
 import { BootProvider, useBoot } from "@/components/BootContext";
 
-const PUBLIC_ROUTES = ["/login"];
+const PUBLIC_ROUTES = ["/login", "/bloqueado"];
 
 type ModuleAccess = { superAdmin: boolean; slugs: Set<string> };
 

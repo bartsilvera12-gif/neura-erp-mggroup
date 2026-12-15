@@ -5,7 +5,7 @@ import Sidebar from "./layout/Sidebar";
 import Header from "./layout/Header";
 import MetaBillingBanner from "./layout/MetaBillingBanner";
 
-const STANDALONE_ROUTES = ["/login"];
+const STANDALONE_ROUTES = ["/login", "/bloqueado"];
 
 /**
  * Pantallas del vendedor: el POS por link mágico y la impresión del ticket. Viven fuera del
