@@ -512,6 +512,12 @@ export default function RevendedorPosClient(props: Props) {
                 <div className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                   Reimprimir una venta
                 </div>
+                <a
+                  href="/rv/ventas"
+                  className="mb-2 block rounded-lg bg-slate-900 py-2.5 text-center text-sm font-bold text-white"
+                >
+                  Mis ventas (ver todas)
+                </a>
                 <div className="divide-y divide-slate-100">
                   {ultimasVentas.map((v) => (
                     <div key={v.entradaId} className="flex items-center justify-between gap-3 py-2">

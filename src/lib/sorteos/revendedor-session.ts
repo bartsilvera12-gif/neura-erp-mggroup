@@ -210,6 +210,70 @@ export async function getRevendedorUltimasVentas(
   }
 }
 
+/**
+ * Todas las ventas del vendedor de un día (hora de Paraguay), con búsqueda opcional por
+ * comprador, documento, teléfono, número de orden o de boleta. Devuelve `limite` + 1 filas
+ * como máximo para que la pantalla sepa si hay más ("Ver más").
+ */
+export async function getRevendedorVentasDelDia(
+  ctx: RevendedorPosContext,
+  opts: { fechaYmd: string; q?: string; limite: number }
+): Promise<{ ventas: VentaReciente[]; hayMas: boolean; total: number }> {
+  const sp = schemaAndPool();
+  if (!sp) return { ventas: [], hayMas: false, total: 0 };
+  const qtEnt = quoteSchemaTable(sp.schema, "sorteo_entradas");
+  const qtCup = quoteSchemaTable(sp.schema, "sorteo_cupones");
+  const limite = Math.min(1000, Math.max(1, opts.limite));
+  const q = (opts.q ?? "").trim();
+  const like = q ? `%${q.replace(/[%_\\]/g, "\\$&")}%` : null;
+  try {
+    const where = `e.revendedor_id = $1::uuid
+          AND e.estado_pago <> 'rechazado'
+          AND (e.created_at AT TIME ZONE 'America/Asuncion')::date = $2::date
+          AND ($3::text IS NULL OR e.nombre_participante ILIKE $3::text
+               OR e.numero_orden::text ILIKE $3::text
+               OR COALESCE(e.documento, '') ILIKE $3::text
+               OR COALESCE(e.whatsapp_numero, '') ILIKE $3::text
+               OR COALESCE(e.telefono_contacto, '') ILIKE $3::text
+               OR EXISTS (SELECT 1 FROM ${qtCup} c2
+                           WHERE c2.entrada_id = e.id AND c2.numero_cupon::text ILIKE $3::text))`;
+    const r = await sp.pool.query(
+      `SELECT e.id::text AS id, e.numero_orden, e.nombre_participante, e.monto_total,
+              e.created_at,
+              COALESCE(
+                (SELECT array_agg(c.numero_cupon ORDER BY c.numero_cupon)
+                   FROM ${qtCup} c WHERE c.entrada_id = e.id),
+                ARRAY[]::text[]
+              ) AS cupones,
+              COUNT(*) OVER()::int AS total
+         FROM ${qtEnt} e
+        WHERE ${where}
+        ORDER BY e.created_at DESC
+        LIMIT $4::int`,
+      [ctx.revendedorId, opts.fechaYmd, like, limite]
+    );
+    const rows = r.rows ?? [];
+    const total = Number((rows[0] as Record<string, unknown> | undefined)?.total ?? 0) || 0;
+    const ventas = rows.map((raw) => {
+      const row = raw as Record<string, unknown>;
+      return {
+        entradaId: String(row.id),
+        numeroOrden: typeof row.numero_orden === "number" ? row.numero_orden : null,
+        cliente: String(row.nombre_participante ?? "").trim(),
+        cupones: Array.isArray(row.cupones) ? (row.cupones as unknown[]).map(String) : [],
+        monto: Number(row.monto_total ?? 0) || 0,
+        creadaIso:
+          row.created_at instanceof Date
+            ? row.created_at.toISOString()
+            : String(row.created_at ?? ""),
+      };
+    });
+    return { ventas, hayMas: total > ventas.length, total };
+  } catch {
+    return { ventas: [], hayMas: false, total: 0 };
+  }
+}
+
 export async function getRevendedorSaldo(ctx: RevendedorPosContext): Promise<RevendedorSaldo> {
   const sp = schemaAndPool();
   if (!sp) {
