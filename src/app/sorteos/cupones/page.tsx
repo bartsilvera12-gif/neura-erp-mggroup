@@ -10,6 +10,7 @@ import type { SorteoEntradaEstadoPago } from "@/lib/sorteos/types";
 import SorteoCuponesEstadoPagoFilter from "@/components/sorteos/SorteoCuponesEstadoPagoFilter";
 import SorteosCuponesManualClient from "@/components/sorteos/SorteosCuponesManualClient";
 import SorteoCuponesBatchPrintClient from "@/components/sorteos/SorteoCuponesBatchPrintClient";
+import { fetchBloqueadosNationalDigitsCurrentEmpresa } from "@/lib/sorteos/participante-bloqueo";
 import TandasImpresasPanel from "@/components/sorteos/TandasImpresasPanel";
 import { cargarResumenImpresionCuponesServer } from "@/lib/sorteos/tandas-impresas-server";
 
@@ -110,6 +111,9 @@ export default async function SorteoCuponesPage({
   const resumenImpresion = selectedSorteoId
     ? await cargarResumenImpresionCuponesServer(selectedSorteoId)
     : null;
+
+  /** Para marcar en la lista quién está bloqueado, sin una consulta por fila. */
+  const bloqueadosDigits = await fetchBloqueadosNationalDigitsCurrentEmpresa();
 
   const totalPages = Math.max(1, Math.ceil(total_count / limit));
   const qsBase = sp;
@@ -275,6 +279,7 @@ export default async function SorteoCuponesPage({
         estadoParam={estadoPago}
         qParam={q}
         totalCount={totalAImprimir}
+        bloqueadosDigits={bloqueadosDigits}
       />
     </div>
   );

@@ -1,6 +1,10 @@
 import type { AppSupabaseClient } from "@/lib/supabase/schema";
 import { createServiceRoleClient } from "@/lib/supabase/service-admin";
-import { createServiceRoleClientForEmpresa } from "@/lib/supabase/empresa-data-schema";
+import {
+  createServiceRoleClientForEmpresa,
+  fetchDataSchemaForEmpresaId,
+} from "@/lib/supabase/empresa-data-schema";
+import { isParticipanteBloqueado } from "@/lib/sorteos/participante-bloqueo";
 import type {
   CreateRaffleEntryPayload,
   CreateRaffleEntryResponse,
@@ -63,6 +67,15 @@ export async function registrarCompraSorteoN8n(
     return {
       ok: false,
       message: "La empresa no tiene el módulo Sorteos habilitado",
+    };
+  }
+
+  /** Candado de bloqueo: también en la vía n8n, que entra sin pasar por el bot ni por el ERP. */
+  const dataSchema = await fetchDataSchemaForEmpresaId(payload.empresa_id);
+  if (await isParticipanteBloqueado(payload.empresa_id, dataSchema, payload.whatsapp_numero)) {
+    return {
+      ok: false,
+      message: "Este participante está bloqueado y no puede realizar compras.",
     };
   }
 

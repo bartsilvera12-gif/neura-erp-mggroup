@@ -8,6 +8,7 @@ import {
   fetchDataSchemaForEmpresaId,
 } from "@/lib/supabase/empresa-data-schema";
 import { getChatPostgresPool } from "@/lib/supabase/chat-pg-pool";
+import { isParticipanteBloqueado } from "@/lib/sorteos/participante-bloqueo";
 import { createSorteoManualCashSaleViaDirectPostgres } from "@/lib/sorteos/sorteo-order-manual-pg";
 import { buildManualSaleOrderResultFromPg } from "@/lib/sorteos/sorteo-manual-order-result-pg";
 import {
@@ -93,6 +94,14 @@ export async function POST(request: NextRequest) {
 
     const empresaId = ctx.auth.empresa_id;
     const schema = await fetchDataSchemaForEmpresaId(empresaId);
+
+    /** Candado de bloqueo: un participante bloqueado no puede comprar por ninguna vía. */
+    if (await isParticipanteBloqueado(empresaId, schema, telefono)) {
+      return NextResponse.json(
+        errorResponse("Este participante está bloqueado y no puede realizar compras."),
+        { status: 403 }
+      );
+    }
 
     const created = await createSorteoManualCashSaleViaDirectPostgres({
       schema,

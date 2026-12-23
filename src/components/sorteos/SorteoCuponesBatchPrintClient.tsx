@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { SorteoCuponOrdenRow } from "@/lib/sorteos/types";
 import SorteoCuponAnularCell from "@/components/sorteos/SorteoCuponAnularCell";
+import SorteoParticipanteBloqueoCell from "@/components/sorteos/SorteoParticipanteBloqueoCell";
 import SorteoCuponesPagoCell from "@/components/sorteos/SorteoCuponesPagoCell";
 import SorteoCuponesImpresionCell from "@/components/sorteos/SorteoCuponesImpresionCell";
 
@@ -39,6 +40,7 @@ export default function SorteoCuponesBatchPrintClient({
   estadoParam,
   qParam,
   totalCount,
+  bloqueadosDigits,
 }: {
   rows: SorteoCuponOrdenRow[];
   /** Sorteo del filtro actual; null cuando se eligió "Todos los sorteos". */
@@ -47,6 +49,8 @@ export default function SorteoCuponesBatchPrintClient({
   qParam?: string;
   /** Órdenes que realmente va a imprimir el botón (sin filtro de estado, las confirmadas). */
   totalCount: number;
+  /** Dígitos nacionales de los participantes bloqueados, para marcar sus filas. */
+  bloqueadosDigits: string[];
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [cuponDesde, setCuponDesde] = useState("");
@@ -366,6 +370,7 @@ export default function SorteoCuponesBatchPrintClient({
                   <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">Fecha</th>
                   <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">Chat</th>
                   <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">Acciones</th>
+                  <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">Participante</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -453,6 +458,13 @@ export default function SorteoCuponesBatchPrintClient({
                         cupones={r.numeros_cupon}
                         estadoPago={r.estado_pago}
                       />
+                      <td className="px-5 py-3">
+                        <SorteoParticipanteBloqueoCell
+                          telefono={r.whatsapp_numero}
+                          cliente={r.nombre_participante}
+                          bloqueadosDigits={bloqueadosDigits}
+                        />
+                      </td>
                     </tr>
                   );
                 })}

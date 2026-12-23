@@ -8,6 +8,7 @@ import {
 } from "@/lib/sorteos/revendedor-session";
 import { createSorteoManualCashSaleViaDirectPostgres } from "@/lib/sorteos/sorteo-order-manual-pg";
 import { posDesbloqueado } from "@/lib/sorteos/revendedor-pin-session";
+import { isParticipanteBloqueado } from "@/lib/sorteos/participante-bloqueo";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +81,17 @@ export async function POST(request: NextRequest) {
     const schema = getSingleClientSchemaOrNull();
     if (!schema) {
       return NextResponse.json(errorResponse("Instancia sin schema de cliente configurado."), { status: 500 });
+    }
+
+    /**
+     * Candado de bloqueo: también en el punto de venta del vendedor. Si no, alcanzaría con
+     * pedirle a un vendedor que cargue la compra para saltear el bloqueo.
+     */
+    if (await isParticipanteBloqueado(ctx.empresaId, schema, telefono)) {
+      return NextResponse.json(
+        errorResponse("Este participante está bloqueado y no puede realizar compras."),
+        { status: 403 }
+      );
     }
 
     const created = await createSorteoManualCashSaleViaDirectPostgres({

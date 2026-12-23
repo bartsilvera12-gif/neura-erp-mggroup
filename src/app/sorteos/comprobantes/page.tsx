@@ -8,6 +8,7 @@ import { rejectComprobanteValidacion } from "@/lib/chat/comprobante-revision-act
 import type { ManualSorteoApprovalResult } from "@/lib/chat/sorteo-manual-approval-service";
 import { PRESETS_FECHA_CHAT, describirRangoFechaChat, rangoFechaChat, ymdEnParaguay } from "@/lib/chat/chat-filtro-fecha";
 import { DialogoRechazarComprobante } from "@/components/sorteos/DialogoRechazarComprobante";
+import SorteoParticipanteBloqueoCell from "@/components/sorteos/SorteoParticipanteBloqueoCell";
 import {
   esComprobantePendiente,
   type EstadoFiltroComprobantes,
@@ -127,6 +128,8 @@ export default function ComprobantesPage() {
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aprobar, setAprobar] = useState<FilaComprobanteCompra | null>(null);
+  /** Dígitos nacionales de los participantes bloqueados, para marcar las filas. */
+  const [bloqueados, setBloqueados] = useState<string[]>([]);
   const [rechazar, setRechazar] = useState<FilaComprobanteCompra | null>(null);
 
   const hoy = ymdEnParaguay(new Date());
@@ -165,6 +168,20 @@ export default function ComprobantesPage() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetchWithSupabaseSession("/api/sorteos/participantes/bloqueo", {
+          cache: "no-store",
+        });
+        const json = (await res.json()) as { data?: { bloqueados?: string[] } };
+        setBloqueados(Array.isArray(json.data?.bloqueados) ? json.data.bloqueados : []);
+      } catch {
+        /** Sin esta lista, las filas no muestran el estado; el bloqueo igual funciona. */
+      }
+    })();
+  }, []);
 
   const buscar = () => {
     const texto = q.trim();
@@ -443,6 +460,14 @@ export default function ComprobantesPage() {
                             >
                               Rechazar
                             </button>
+                          ) : null}
+                          {/* Rechazar es por este comprobante; bloquear es por la persona. */}
+                          {f.telefono ? (
+                            <SorteoParticipanteBloqueoCell
+                              telefono={f.telefono}
+                              cliente={f.nombre ?? ""}
+                              bloqueadosDigits={bloqueados}
+                            />
                           ) : null}
                         </div>
                       </td>
