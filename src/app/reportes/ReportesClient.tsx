@@ -45,6 +45,7 @@ export default function ReportesClient({ inicial }: { inicial: SorteosVentasRepo
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Reportes</h1>
           <h2 className="text-lg text-gray-600">Ventas de sorteos</h2>
+          <p className="text-xs text-gray-500">Solo ventas del bot (sin ventas manuales de calle)</p>
           <p className="text-xs text-gray-400">
             Se actualiza solo cada 30 segundos
             {data ? ` · Última actualización ${new Date(data.generadoEn).toLocaleTimeString("es-PY")}` : ""}

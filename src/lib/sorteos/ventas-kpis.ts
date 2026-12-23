@@ -144,8 +144,10 @@ async function fetchKpiWindowFromPg(
   schema: string,
   empresaId: string,
   start: string,
-  end: string
+  end: string,
+  soloBot = false
 ): Promise<{ boletos: number; monto: number }> {
+  const botSql = soloBot ? " AND e.venta_origen IS NULL AND e.revendedor_id IS NULL" : "";
   const sch = assertAllowedChatDataSchema(schema);
   const tent = quoteSchemaTable(sch, "sorteo_entradas");
   const tcup = quoteSchemaTable(sch, "sorteo_cupones");
@@ -157,7 +159,7 @@ async function fetchKpiWindowFromPg(
        INNER JOIN ${tent} e ON e.id = c.entrada_id
        WHERE e.empresa_id = $1::uuid
          AND e.created_at >= $2::timestamptz AND e.created_at <= $3::timestamptz
-         AND e.estado_pago <> 'rechazado'`,
+         AND e.estado_pago <> 'rechazado'${botSql}`,
       [empresaId, start, end]
     ),
     pool.query(
@@ -165,7 +167,7 @@ async function fetchKpiWindowFromPg(
        FROM ${tent} e
        WHERE e.empresa_id = $1::uuid
          AND e.created_at >= $2::timestamptz AND e.created_at <= $3::timestamptz
-         AND e.estado_pago <> 'rechazado'`,
+         AND e.estado_pago <> 'rechazado'${botSql}`,
       [empresaId, start, end]
     ),
   ]);
@@ -187,7 +189,7 @@ export type SorteosVentasReporte = {
 
 /** Reporte para el módulo Reportes: KPIs (hoy, semana, últimos 7, mes) + detalle por día (desde el 1° del mes o 6 días atrás, lo que sea anterior). */
 export async function getSorteosVentasReporte(): Promise<SorteosVentasReporte> {
-  const kpis = await getSorteosVentasKpis();
+  const kpis = await getSorteosVentasKpis({ soloBot: true });
   const out: SorteosVentasReporte = { kpis, dias: [], generadoEn: new Date().toISOString() };
   const auth = await getUserAndEmpresa(null);
   if (!auth?.empresa_id) return out;
@@ -216,6 +218,8 @@ export async function getSorteosVentasReporte(): Promise<SorteosVentasReporte> {
         .from("sorteo_entradas")
         .select("cantidad_boletos, monto_total, estado_pago, created_at")
         .eq("empresa_id", empresaId)
+        .is("venta_origen", null)
+        .is("revendedor_id", null)
         .gte("created_at", start)
         .lte("created_at", end)
         .order("created_at", { ascending: true })
@@ -238,7 +242,8 @@ export async function getSorteosVentasReporte(): Promise<SorteosVentasReporte> {
   return out;
 }
 
-export async function getSorteosVentasKpis(): Promise<SorteosVentasKpis> {
+export async function getSorteosVentasKpis(opts?: { soloBot?: boolean }): Promise<SorteosVentasKpis> {
+  const soloBot = opts?.soloBot === true;
   const empty: SorteosVentasKpis = {
     boletosHoy: 0,
     boletosMes: 0,
@@ -268,10 +273,10 @@ export async function getSorteosVentasKpis(): Promise<SorteosVentasKpis> {
   if (pool) {
     try {
       const [d, m, w, l7] = await Promise.all([
-        fetchKpiWindowFromPg(pool, schema, empresaId, day.start, day.end),
-        fetchKpiWindowFromPg(pool, schema, empresaId, month.start, month.end),
-        fetchKpiWindowFromPg(pool, schema, empresaId, week.start, week.end),
-        fetchKpiWindowFromPg(pool, schema, empresaId, last7.start, last7.end),
+        fetchKpiWindowFromPg(pool, schema, empresaId, day.start, day.end, soloBot),
+        fetchKpiWindowFromPg(pool, schema, empresaId, month.start, month.end, soloBot),
+        fetchKpiWindowFromPg(pool, schema, empresaId, week.start, week.end, soloBot),
+        fetchKpiWindowFromPg(pool, schema, empresaId, last7.start, last7.end, soloBot),
       ]);
       const out: SorteosVentasKpis = {
         boletosHoy: d.boletos,
@@ -293,13 +298,16 @@ export async function getSorteosVentasKpis(): Promise<SorteosVentasKpis> {
   try {
     const supabase = await getChatServiceClientForEmpresa(empresaId);
 
-    const q = (w: { start: string; end: string }) =>
-      supabase
+    const q = (w: { start: string; end: string }) => {
+      let qq = supabase
         .from("sorteo_entradas")
         .select("cantidad_boletos, monto_total, estado_pago")
         .eq("empresa_id", empresaId)
         .gte("created_at", w.start)
         .lte("created_at", w.end);
+      if (soloBot) qq = qq.is("venta_origen", null).is("revendedor_id", null);
+      return qq;
+    };
     const [dayRes, monthRes, weekRes, last7Res] = await Promise.all([q(day), q(month), q(week), q(last7)]);
 
     const qErr = dayRes.error ?? monthRes.error ?? weekRes.error ?? last7Res.error;
