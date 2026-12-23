@@ -208,6 +208,7 @@ const MENU_STRUCTURE: MenuItem[] = [
           { label: "Vendedores", href: "/vendedores" },
         ],
   },
+  { key: "reportes", slug: "reportes", label: "Reportes", href: "/reportes", icon: FileText },
   {
     key: "etiquetas",
     slug: "etiquetas",

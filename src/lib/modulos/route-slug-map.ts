@@ -26,6 +26,7 @@ const SIDEBAR_SLUG_HREF_ORDER: { slug: string; href: string }[] = [
   { slug: "marketing", href: "/marketing" },
   { slug: "marketing_ops", href: "/dashboard/marketing-ops" },
   { slug: "sorteos", href: "/sorteos" },
+  { slug: "reportes", href: "/reportes" },
   { slug: "campanas", href: "/dashboard/campanas" },
   { slug: "proyectos", href: "/dashboard/proyectos" },
   { slug: "etiquetas", href: "/dashboard/etiquetas" },
@@ -121,6 +122,7 @@ export function pathRequiresModuleSlug(pathname: string): string | null {
   if (p.startsWith("/crm")) return "crm";
   if (p.startsWith("/marketing")) return "marketing";
   if (p.startsWith("/sorteos")) return "sorteos";
+  if (p.startsWith("/reportes")) return "reportes";
   /** El panel de vendedores es parte de Sorteos: sin ese módulo no debería abrirse. */
   if (p.startsWith("/vendedores")) return "sorteos";
   /** La impresión del ticket la abre el vendedor desde su POS, que no es usuario del ERP. */

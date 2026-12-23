@@ -9,6 +9,7 @@ import {
   asuncionWeekBoundsUtc,
   asuncionLast7BoundsUtc,
 } from "@/lib/sorteos/kpis-time-bounds";
+import { ymdEnParaguay } from "@/lib/fecha-paraguay";
 import type { Pool } from "pg";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
@@ -174,6 +175,67 @@ async function fetchKpiWindowFromPg(
   const boletos = Number(bRow?.boletos) || 0;
   const monto = Number(mRow?.monto) || 0;
   return { boletos, monto };
+}
+
+export type SorteosVentasDia = { fecha: string; compras: number; boletos: number; monto: number };
+
+export type SorteosVentasReporte = {
+  kpis: SorteosVentasKpis;
+  dias: SorteosVentasDia[];
+  generadoEn: string;
+};
+
+/** Reporte para el módulo Reportes: KPIs (hoy, semana, últimos 7, mes) + detalle por día (desde el 1° del mes o 6 días atrás, lo que sea anterior). */
+export async function getSorteosVentasReporte(): Promise<SorteosVentasReporte> {
+  const kpis = await getSorteosVentasKpis();
+  const out: SorteosVentasReporte = { kpis, dias: [], generadoEn: new Date().toISOString() };
+  const auth = await getUserAndEmpresa(null);
+  if (!auth?.empresa_id) return out;
+  const empresaId = auth.empresa_id;
+  const schema = await fetchDataSchemaForEmpresaId(empresaId);
+  const month = asuncionMonthBoundsUtc();
+  const last7 = asuncionLast7BoundsUtc();
+  const start = month.start < last7.start ? month.start : last7.start;
+  const end = month.end;
+  const hoy = ymdEnParaguay(new Date());
+
+  const map = new Map<string, SorteosVentasDia>();
+  const add = (fecha: string, boletos: number, monto: number) => {
+    const d = map.get(fecha) ?? { fecha, compras: 0, boletos: 0, monto: 0 };
+    d.compras += 1;
+    d.boletos += boletos;
+    d.monto += monto;
+    map.set(fecha, d);
+  };
+
+  try {
+    const supabase = await getChatServiceClientForEmpresa(empresaId);
+    const pageSize = 1000;
+    for (let from = 0; from < 50000; from += pageSize) {
+      const { data, error } = await supabase
+        .from("sorteo_entradas")
+        .select("cantidad_boletos, monto_total, estado_pago, created_at")
+        .eq("empresa_id", empresaId)
+        .gte("created_at", start)
+        .lte("created_at", end)
+        .order("created_at", { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (error) {
+        logDashboardError(empresaId, schema, error);
+        break;
+      }
+      for (const r of data ?? []) {
+        if ((r.estado_pago ?? "").trim() === "rechazado") continue;
+        add(ymdEnParaguay(new Date(r.created_at as string)), Number(r.cantidad_boletos) || 0, Number(r.monto_total) || 0);
+      }
+      if ((data?.length ?? 0) < pageSize) break;
+    }
+  } catch (e) {
+    logDashboardError(empresaId, schema, e);
+  }
+  if (!map.has(hoy)) map.set(hoy, { fecha: hoy, compras: 0, boletos: 0, monto: 0 });
+  out.dias = [...map.values()].sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+  return out;
 }
 
 export async function getSorteosVentasKpis(): Promise<SorteosVentasKpis> {
