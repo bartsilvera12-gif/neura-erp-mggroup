@@ -3,7 +3,12 @@
 import { getUserAndEmpresa } from "@/lib/middleware/auth";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { getChatServiceClientForEmpresa } from "@/lib/supabase/chat-service-role-empresa";
-import { asuncionDayBoundsUtc, asuncionMonthBoundsUtc } from "@/lib/sorteos/kpis-time-bounds";
+import {
+  asuncionDayBoundsUtc,
+  asuncionMonthBoundsUtc,
+  asuncionWeekBoundsUtc,
+  asuncionLast7BoundsUtc,
+} from "@/lib/sorteos/kpis-time-bounds";
 import type { Pool } from "pg";
 import { getChatPostgresPool, quoteSchemaTable } from "@/lib/supabase/chat-pg-pool";
 import { assertAllowedChatDataSchema } from "@/lib/supabase/chat-data-schema";
@@ -25,6 +30,12 @@ export type SorteosVentasKpis = {
   boletosMes: number;
   montoHoy: number;
   montoMes: number;
+  /** Semana en curso (lunes a hoy). */
+  boletosSemana: number;
+  montoSemana: number;
+  /** Hoy y los 6 días anteriores. */
+  boletosUltimos7: number;
+  montoUltimos7: number;
 };
 
 const LOG_ERR = "[sorteos][dashboard-summary][error]";
@@ -166,7 +177,16 @@ async function fetchKpiWindowFromPg(
 }
 
 export async function getSorteosVentasKpis(): Promise<SorteosVentasKpis> {
-  const empty: SorteosVentasKpis = { boletosHoy: 0, boletosMes: 0, montoHoy: 0, montoMes: 0 };
+  const empty: SorteosVentasKpis = {
+    boletosHoy: 0,
+    boletosMes: 0,
+    montoHoy: 0,
+    montoMes: 0,
+    boletosSemana: 0,
+    montoSemana: 0,
+    boletosUltimos7: 0,
+    montoUltimos7: 0,
+  };
 
   /** Misma resolución que `/api/sorteos`: `auth_user_id`, variantes de email, `ilike` (no solo `eq` email). */
   const auth = await getUserAndEmpresa(null);
@@ -179,19 +199,27 @@ export async function getSorteosVentasKpis(): Promise<SorteosVentasKpis> {
 
   const day = asuncionDayBoundsUtc();
   const month = asuncionMonthBoundsUtc();
+  const week = asuncionWeekBoundsUtc();
+  const last7 = asuncionLast7BoundsUtc();
 
   const pool = getChatPostgresPool();
   if (pool) {
     try {
-      const [d, m] = await Promise.all([
+      const [d, m, w, l7] = await Promise.all([
         fetchKpiWindowFromPg(pool, schema, empresaId, day.start, day.end),
         fetchKpiWindowFromPg(pool, schema, empresaId, month.start, month.end),
+        fetchKpiWindowFromPg(pool, schema, empresaId, week.start, week.end),
+        fetchKpiWindowFromPg(pool, schema, empresaId, last7.start, last7.end),
       ]);
       const out: SorteosVentasKpis = {
         boletosHoy: d.boletos,
         montoHoy: d.monto,
         boletosMes: m.boletos,
         montoMes: m.monto,
+        boletosSemana: w.boletos,
+        montoSemana: w.monto,
+        boletosUltimos7: l7.boletos,
+        montoUltimos7: l7.monto,
       };
       void logDashboardDebug(pool, schema, empresaId, day, month, "pg", out);
       return out;
@@ -203,33 +231,34 @@ export async function getSorteosVentasKpis(): Promise<SorteosVentasKpis> {
   try {
     const supabase = await getChatServiceClientForEmpresa(empresaId);
 
-    const [dayRes, monthRes] = await Promise.all([
+    const q = (w: { start: string; end: string }) =>
       supabase
         .from("sorteo_entradas")
         .select("cantidad_boletos, monto_total, estado_pago")
         .eq("empresa_id", empresaId)
-        .gte("created_at", day.start)
-        .lte("created_at", day.end),
-      supabase
-        .from("sorteo_entradas")
-        .select("cantidad_boletos, monto_total, estado_pago")
-        .eq("empresa_id", empresaId)
-        .gte("created_at", month.start)
-        .lte("created_at", month.end),
-    ]);
+        .gte("created_at", w.start)
+        .lte("created_at", w.end);
+    const [dayRes, monthRes, weekRes, last7Res] = await Promise.all([q(day), q(month), q(week), q(last7)]);
 
-    if (dayRes.error || monthRes.error) {
-      logDashboardError(empresaId, schema, dayRes.error ?? monthRes.error);
+    const qErr = dayRes.error ?? monthRes.error ?? weekRes.error ?? last7Res.error;
+    if (qErr) {
+      logDashboardError(empresaId, schema, qErr);
       return empty;
     }
 
     const sD = sumRows(dayRes.data ?? []);
     const sM = sumRows(monthRes.data ?? []);
+    const sW = sumRows(weekRes.data ?? []);
+    const sL = sumRows(last7Res.data ?? []);
     const out: SorteosVentasKpis = {
       boletosHoy: sD.boletos,
       montoHoy: sD.monto,
       boletosMes: sM.boletos,
       montoMes: sM.monto,
+      boletosSemana: sW.boletos,
+      montoSemana: sW.monto,
+      boletosUltimos7: sL.boletos,
+      montoUltimos7: sL.monto,
     };
     void logDashboardDebug(pool, schema, empresaId, day, month, "postgrest", out);
     return out;

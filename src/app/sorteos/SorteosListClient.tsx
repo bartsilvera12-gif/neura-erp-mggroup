@@ -207,6 +207,7 @@ export default function SorteosListClient({
 }) {
   const [rows, setRows] = useState<Sorteo[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [sorteoReporte, setSorteoReporte] = useState("");
   const [finalizandoId, setFinalizandoId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -286,6 +287,22 @@ export default function SorteosListClient({
         />
         {mostrarAcumuladosDelMes && (
           <KpiCard
+            label="Boletos semana"
+            value={ventasKpis.boletosSemana.toLocaleString("es-PY")}
+            sub="Semana en curso (lunes a hoy)"
+            icon={<IconCalendar />}
+          />
+        )}
+        {mostrarAcumuladosDelMes && (
+          <KpiCard
+            label="Boletos últimos 7 días"
+            value={ventasKpis.boletosUltimos7.toLocaleString("es-PY")}
+            sub="Hoy y los 6 días anteriores"
+            icon={<IconCalendar />}
+          />
+        )}
+        {mostrarAcumuladosDelMes && (
+          <KpiCard
             label="Boletos mes"
             value={ventasKpis.boletosMes.toLocaleString("es-PY")}
             sub="Vendidos este mes"
@@ -301,6 +318,22 @@ export default function SorteosListClient({
         />
         {mostrarAcumuladosDelMes && (
           <KpiCard
+            label="Monto semana"
+            value={formatGs(ventasKpis.montoSemana)}
+            sub="Semana en curso (lunes a hoy)"
+            icon={<IconCoins />}
+          />
+        )}
+        {mostrarAcumuladosDelMes && (
+          <KpiCard
+            label="Monto últimos 7 días"
+            value={formatGs(ventasKpis.montoUltimos7)}
+            sub="Hoy y los 6 días anteriores"
+            icon={<IconCoins />}
+          />
+        )}
+        {mostrarAcumuladosDelMes && (
+          <KpiCard
             label="Monto mes"
             value={formatGs(ventasKpis.montoMes)}
             sub="Ingresos del mes"
@@ -309,6 +342,33 @@ export default function SorteosListClient({
           />
         )}
       </div>
+
+      {mostrarAcumuladosDelMes && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {rows.length > 1 && (
+            <select
+              aria-label="Sorteo del reporte"
+              value={sorteoReporte}
+              onChange={(e) => setSorteoReporte(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700"
+            >
+              <option value="">Todos los sorteos</option>
+              {rows.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.nombre}
+                </option>
+              ))}
+            </select>
+          )}
+          <a
+            href={`/api/sorteos/ventas-reporte${sorteoReporte ? `?sorteo_id=${encodeURIComponent(sorteoReporte)}` : ""}`}
+            download
+            className="inline-flex items-center rounded-xl border border-[#4FAEB2]/60 bg-white px-4 py-2 text-sm font-semibold text-[#3F8E91] shadow-sm transition-colors hover:bg-[#4FAEB2]/5"
+          >
+            Descargar
+          </a>
+        </div>
+      )}
 
       {/* Tabla */}
       <div className="overflow-hidden rounded-2xl border border-[#4FAEB2]/45 bg-white shadow-sm">

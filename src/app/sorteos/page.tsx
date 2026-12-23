@@ -13,6 +13,10 @@ export default async function SorteosPage() {
     boletosMes: 0,
     montoHoy: 0,
     montoMes: 0,
+    boletosSemana: 0,
+    montoSemana: 0,
+    boletosUltimos7: 0,
+    montoUltimos7: 0,
   };
   try {
     ventasKpis = await getSorteosVentasKpis();

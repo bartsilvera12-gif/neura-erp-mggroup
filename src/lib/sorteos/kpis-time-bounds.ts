@@ -21,6 +21,20 @@ export function asuncionDayBoundsUtc(now = new Date()): { start: string; end: st
   return asuncionRangeBoundsUtc(hoy, hoy);
 }
 
+/** Semana en curso: del lunes (Paraguay) hasta el fin de hoy. */
+export function asuncionWeekBoundsUtc(now = new Date()): { start: string; end: string } {
+  const hoy = ymdEnParaguay(now);
+  const dow = new Date(`${hoy}T00:00:00Z`).getUTCDay(); // 0 = domingo
+  const desdeLunes = dow === 0 ? 6 : dow - 1;
+  return asuncionRangeBoundsUtc(sumarDias(hoy, -desdeLunes), hoy);
+}
+
+/** Últimos 7 días: hoy y los 6 anteriores. */
+export function asuncionLast7BoundsUtc(now = new Date()): { start: string; end: string } {
+  const hoy = ymdEnParaguay(now);
+  return asuncionRangeBoundsUtc(sumarDias(hoy, -6), hoy);
+}
+
 export function asuncionMonthBoundsUtc(now = new Date()): { start: string; end: string } {
   const hoy = ymdEnParaguay(now);
   const primero = `${hoy.slice(0, 8)}01`;
